@@ -68,6 +68,7 @@ import {
 } from "lucide-react";
 
 type MapMode = "overview" | "corridor" | "cartogram";
+type CorridorScope = "kazakhstan" | "eurasia";
 
 const MAP_MODES: { id: MapMode; label: string; icon: typeof MapIcon }[] = [
   { id: "overview", label: "Обзорная", icon: MapIcon },
@@ -416,6 +417,15 @@ function InfoTip({ text }: { text: string }) {
   );
 }
 
+function EurasiaViewport({ active }: { active: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (active) map.fitBounds([[-8, -15], [72, 145]], { padding: [28, 28], animate: true });
+    else map.setView([48, 68], 5, { animate: true });
+  }, [active, map]);
+  return null;
+}
+
 function ZoomWatcher({ onZoom }: { onZoom: (z: number) => void }) {
   const map = useMap();
   useEffect(() => {
@@ -440,18 +450,6 @@ const typeColors: Record<string, string> = {
 
 interface MapClientProps {
   centers: TlcCenter[];
-}
-
-function MapModeViewport({ mapMode }: { mapMode: MapMode }) {
-  const map = useMap();
-  useEffect(() => {
-    if (mapMode === "corridor") {
-      map.setView([43, 55], 3.2, { animate: true });
-    } else {
-      map.setView([48, 68], 5, { animate: true });
-    }
-  }, [map, mapMode]);
-  return null;
 }
 
 function BaseMapLayer({ baseMap }: { baseMap: string }) {
@@ -945,6 +943,8 @@ function CoverageAnalysisLayer({
 
 export default function MapClient({ centers }: MapClientProps) {
   const [mapMode, setMapMode] = useState<MapMode>("overview");
+  const [corridorScope, setCorridorScope] = useState<CorridorScope>("kazakhstan");
+  const [hiddenEurasianCorridors, setHiddenEurasianCorridors] = useState<Set<string>>(new Set());
   const [selectedTypes, setSelectedTypes] = useState<Set<string>>(
     new Set(TYPE_INFO.map((t) => t.code))
   );
@@ -959,10 +959,6 @@ export default function MapClient({ centers }: MapClientProps) {
   const [hiddenCoverage, setHiddenCoverage] = useState<Set<string>>(new Set());
   const [mapZoom, setMapZoom] = useState(5);
   const [hiddenCorridors, setHiddenCorridors] = useState<Set<string>>(
-    new Set()
-  );
-  const [showEurasianCorridors, setShowEurasianCorridors] = useState(true);
-  const [hiddenEurasianCorridors, setHiddenEurasianCorridors] = useState<Set<string>>(
     new Set()
   );
   const [showBorderPoints, setShowBorderPoints] = useState(true);
@@ -989,14 +985,14 @@ export default function MapClient({ centers }: MapClientProps) {
       ._getIconUrl;
   }, []);
 
-  const showTLCsInOverview = mapMode === "overview" || mapMode === "corridor";
+  const showTLCsInOverview = mapMode === "overview" || (mapMode === "corridor" && corridorScope === "kazakhstan");
   const showTLCsInCartogram = mapMode === "cartogram";
   const showCorridorsEffective =
     mapMode === "corridor" ? true : mapMode === "overview" && showCorridors;
   const showHighwaysEffective = mapMode === "overview" && showHighways;
   const showAgglomerations = mapMode === "overview" && showCityLabels;
   const showBorderCrossings =
-    (mapMode === "overview" && showCorridors) || mapMode === "corridor";
+    (mapMode === "overview" && showCorridors) || (mapMode === "corridor" && corridorScope === "kazakhstan");
   const showWarehouseChoropleth = mapMode === "cartogram";
   const showDensityEffective = mapMode === "overview" && showDensity;
   const showGdpEffective = mapMode === "overview" && showGdp;
@@ -1070,19 +1066,9 @@ export default function MapClient({ centers }: MapClientProps) {
   const visibleCorridors = transportCorridors.filter(
     (c) => !hiddenCorridors.has(c.id)
   );
-
   const visibleEurasianCorridors = eurasianCorridors.filter(
     (c) => !hiddenEurasianCorridors.has(c.id)
   );
-
-  const toggleEurasianCorridor = (id: string) => {
-    setHiddenEurasianCorridors((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const renderCorridorToggles = (showBorderRow: boolean) => (
     <>
@@ -1287,17 +1273,14 @@ export default function MapClient({ centers }: MapClientProps) {
       <MapContainer
         center={[48.0, 68.0]}
         zoom={5}
-        minZoom={3}
+        minZoom={2}
         maxZoom={10}
-        zoomSnap={0.5}
-        zoomDelta={0.5}
         className="h-full w-full"
         scrollWheelZoom={true}
         zoomControl={true}
         attributionControl={false}
         style={{ background: "#f0f4f8" }}
       >
-        <MapModeViewport mapMode={mapMode} />
         <BaseMapLayer baseMap={baseMap} />
         <DensityLayer
           visible={showDensityEffective}
@@ -1309,6 +1292,7 @@ export default function MapClient({ centers }: MapClientProps) {
         />
         <WarehouseLayer visible={showWarehouseChoropleth} />
         <ZoomWatcher onZoom={setMapZoom} />
+        <EurasiaViewport active={mapMode === "corridor" && corridorScope === "eurasia"} />
         <AgglomerationLabels visible={showAgglomerations} />
         <HighwayLayer visible={showHighwaysEffective} />
         {showTLCsInCartogram &&
@@ -1467,9 +1451,9 @@ export default function MapClient({ centers }: MapClientProps) {
               </Popup>
             </Marker>
           ))}
-        {(showCorridorsEffective || (showEurasianCorridors && mapMode !== "cartogram")) && (
+        {showCorridorsEffective && corridorScope === "kazakhstan" && (
           <>
-            {showCorridorsEffective && visibleCorridors.map((corridor) => (
+            {visibleCorridors.map((corridor) => (
               <Fragment key={corridor.id}>
                 <Polyline
                   positions={
@@ -1523,36 +1507,7 @@ export default function MapClient({ centers }: MapClientProps) {
                 />
               </Fragment>
             ))}
-            {showEurasianCorridors &&
-              visibleEurasianCorridors.map((corridor) => (
-                <Fragment key={corridor.id}>
-                  <Polyline
-                    positions={corridor.points.map((p) => [p.lat, p.lng] as [number, number])}
-                    pathOptions={{
-                      color: corridor.color,
-                      weight: mapMode === "corridor" ? 4.5 : 3.5,
-                      opacity: 0.92,
-                      lineCap: "round",
-                      lineJoin: "round",
-                    }}
-                  >
-                    <Tooltip
-                      direction="top"
-                      className="rounded-lg border shadow-lg px-3 py-1.5 text-sm font-semibold"
-                    >
-                      {corridor.name}
-                    </Tooltip>
-                  </Polyline>
-                  <Marker
-                    position={corridor.points[Math.floor(corridor.points.length / 2)]
-                      ? [corridor.points[Math.floor(corridor.points.length / 2)].lat, corridor.points[Math.floor(corridor.points.length / 2)].lng]
-                      : [0, 0]}
-                    icon={createLabelIcon(corridor.name, corridor.color)}
-                    interactive={false}
-                  />
-                </Fragment>
-              ))}
-            {showCorridorsEffective && showBorderCrossings &&
+            {showBorderCrossings &&
               showBorderPoints &&
               borderCrossings.map((bc) => (
                 <Marker
@@ -1572,7 +1527,28 @@ export default function MapClient({ centers }: MapClientProps) {
               ))}
           </>
         )}
-        {mapMode === "corridor" && (
+        {mapMode === "corridor" && corridorScope === "eurasia" && (
+          <>
+            {visibleEurasianCorridors.map((corridor) => (
+              <Fragment key={corridor.id}>
+                <Polyline positions={corridor.points.map((p) => [p.lat, p.lng] as [number, number])} pathOptions={{ color: corridor.color, weight: 4.5, opacity: 0.96, lineCap: "round", lineJoin: "round" }}>
+                  <Tooltip sticky>{`${corridor.name} — ${corridor.duration}`}</Tooltip>
+                </Polyline>
+                {corridor.branches?.map((branch, index) => (
+                  <Polyline key={`${corridor.id}-branch-${index}`} positions={branch.map((p) => [p.lat, p.lng] as [number, number])} pathOptions={{ color: corridor.color, weight: 4.5, opacity: 0.96, lineCap: "round", lineJoin: "round" }}>
+                    <Tooltip sticky>{corridor.name}</Tooltip>
+                  </Polyline>
+                ))}
+                {[...corridor.points, ...(corridor.branches ?? []).flat()].filter((p) => p.name).map((p, index) => (
+                  <Marker key={`${corridor.id}-node-${index}`} position={[p.lat, p.lng]} icon={new L.DivIcon({ className: "eurasia-node", html: '<div style="width:9px;height:9px;border-radius:50%;background:#fff000;border:1.5px solid #111827;box-shadow:0 1px 3px #0008"></div>', iconSize: [9,9], iconAnchor: [4.5,4.5] })}>
+                    <Tooltip direction="top" permanent offset={[0, -5]}>{p.name}</Tooltip>
+                  </Marker>
+                ))}
+              </Fragment>
+            ))}
+          </>
+        )}
+        {mapMode === "corridor" && corridorScope === "kazakhstan" && (
           <CorridorNodes
             corridorNodes={visibleCorridorNodes}
             corridorColors={corridorColorMap}
@@ -1793,56 +1769,6 @@ export default function MapClient({ centers }: MapClientProps) {
               </>
             )}
 
-            {(mapMode === "overview" || mapMode === "corridor") && (
-              <>
-                <hr className="my-4 border-t border-indigo-100/30" />
-                <label className="flex items-center gap-2.5 cursor-pointer select-none group mb-1 px-1 py-1 rounded-lg hover:bg-amber-50/50 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={showEurasianCorridors}
-                    onChange={(e) => setShowEurasianCorridors(e.target.checked)}
-                    className="sr-only"
-                  />
-                  <span
-                    className="w-4 h-4 rounded border-2 flex-shrink-0"
-                    style={{
-                      backgroundColor: showEurasianCorridors ? "#d97706" : "transparent",
-                      borderColor: showEurasianCorridors ? "#d97706" : "rgba(100,116,139,0.35)",
-                    }}
-                  />
-                  <Globe className="h-3.5 w-3.5 text-amber-600" />
-                  <span className="text-xs font-semibold text-foreground/80">Транспортные коридоры Евразии</span>
-                  <InfoTip text="Международные маршруты по схеме CALTA: Северный ТАЖМ, Транскаспийский, Север–Юг, Россия–Китай–ЦА и Транссибирский. Линии схематичные; каждый маршрут можно включать отдельно." />
-                </label>
-                {showEurasianCorridors && (
-                  <div className="space-y-0.5 pl-5 mb-3">
-                    {eurasianCorridors.map((c) => {
-                      const on = !hiddenEurasianCorridors.has(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => toggleEurasianCorridor(c.id)}
-                          className="flex items-center gap-2 w-full text-left text-xs rounded-md px-1 py-1 hover:bg-amber-50/60 transition-colors"
-                        >
-                          <span className="w-3.5 h-3.5 rounded border-2 flex-shrink-0" style={{ backgroundColor: on ? c.color : "transparent", borderColor: c.color }} />
-                          <span className="w-4 h-0.5 rounded flex-shrink-0" style={{ backgroundColor: c.color, opacity: on ? 1 : 0.35 }} />
-                          <span className={on ? "text-foreground/80" : "text-muted-foreground/60"}>{c.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {mapMode === "corridor" && (
-                  <div className="mt-3">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 mb-1">Транспортные коридоры Казахстана</div>
-                    {renderCorridorToggles(true)}
-                  </div>
-                )}
-              </>
-            )}
-
             {mapMode === "overview" && (
               <>
                 <hr className="my-4 border-t border-indigo-100/30" />
@@ -1871,9 +1797,9 @@ export default function MapClient({ centers }: MapClientProps) {
                   />
                   <Route className="h-3.5 w-3.5 text-indigo-500" />
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
-                    Транспортные коридоры Казахстана
+                    Транспортные коридоры
                   </span>
-                  <InfoTip text="Существующий слой коридоров Казахстана, пограничных переходов и направлений, уже предусмотренных в карте CALTA. Каждый маршрут можно включать отдельно." />
+                  <InfoTip text="Международные маршруты (ТМТМ, Север-Юг, Западный и др.) и пограничные переходы. Каждый коридор можно включать отдельно в списке ниже." />
                 </label>
 
                 {showCorridors && (
@@ -2162,6 +2088,11 @@ export default function MapClient({ centers }: MapClientProps) {
             {mapMode === "corridor" && (
               <>
                 <hr className="my-4 border-t border-indigo-100/30" />
+                <div className="grid grid-cols-2 gap-1.5 mb-3">
+                  <button type="button" onClick={() => setCorridorScope("kazakhstan")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold border transition-colors ${corridorScope === "kazakhstan" ? "bg-indigo-100 border-indigo-300 text-indigo-800" : "border-border text-muted-foreground hover:bg-muted"}`}>Коридоры Казахстана</button>
+                  <button type="button" onClick={() => setCorridorScope("eurasia")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold border transition-colors ${corridorScope === "eurasia" ? "bg-indigo-100 border-indigo-300 text-indigo-800" : "border-border text-muted-foreground hover:bg-muted"}`}>Коридоры Евразии</button>
+                </div>
+                {corridorScope === "kazakhstan" ? (
                 <div className="space-y-1.5 pl-1">
                   <p className="text-xs font-semibold text-foreground/70 mb-2 flex items-center gap-1.5">
                     Транспортные оси
@@ -2169,6 +2100,20 @@ export default function MapClient({ centers }: MapClientProps) {
                   </p>
                   {renderCorridorToggles(showBorderCrossings)}
                 </div>
+                ) : (
+                  <div className="space-y-1.5 pl-1">
+                    <p className="text-xs font-semibold text-foreground/70 mb-2">Международные маршруты Евразии</p>
+                    {eurasianCorridors.map((c) => {
+                      const on = !hiddenEurasianCorridors.has(c.id);
+                      return <button key={c.id} type="button" aria-pressed={on} onClick={() => toggleInSet(setHiddenEurasianCorridors, c.id)} className="flex items-center gap-2 w-full text-left text-xs rounded-md px-1 py-1 hover:bg-indigo-50/60 transition-colors">
+                        <span className="w-3.5 h-3.5 rounded border-2 flex-shrink-0" style={{backgroundColor: on ? c.color : "transparent", borderColor: c.color}} />
+                        <span className="w-5 h-0.5 rounded flex-shrink-0" style={{backgroundColor:c.color, opacity:on?1:.3}} />
+                        <span className={on ? "text-foreground/80" : "text-muted-foreground/60"}>{c.name}</span>
+                        <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">{c.duration}</span>
+                      </button>;
+                    })}
+                  </div>
+                )}
               </>
             )}
 
