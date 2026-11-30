@@ -757,7 +757,8 @@ function CoverageAnalysisLayer({
       П6: "#ec4899",
     };
 
-    for (const center of hide.has("circles") ? [] : centers) {
+    for (const center of centers) {
+      if (hide.has(center.type)) continue;
       const color = circleColors[center.type] || "#6366f1";
       const circle = L.circle([center.lat, center.lng], {
         radius: radiusMeters,
@@ -1854,7 +1855,11 @@ export default function MapClient({ centers }: MapClientProps) {
 
                 {showDensity && (
                   <div className="space-y-0.5 pl-5 mb-2">
-                    {DENSITY_BREAKS.map((b) =>
+                    {DENSITY_BREAKS.filter((b) =>
+                      regionsDensity.some(
+                        (r) => r.density >= b.min && r.density < b.max
+                      )
+                    ).map((b) =>
                       renderSubToggle(
                         b.label,
                         !hiddenDensity.has(b.label),
@@ -1941,11 +1946,82 @@ export default function MapClient({ centers }: MapClientProps) {
                 {showCoverage && (
                   <div className="space-y-0.5 pl-5 mb-2">
                     {renderSubToggle(
-                      "circles",
-                      !hiddenCoverage.has("circles"),
-                      () => toggleInSet(setHiddenCoverage, "circles"),
-                      <span className="w-5 h-3 rounded border border-gray-400/30 bg-blue-400/30" />,
-                      "Круги 250 км (зоны доступности)"
+                      "П1",
+                      !hiddenCoverage.has("П1"),
+                      () => toggleInSet(setHiddenCoverage, "П1"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#ef444433",
+                          borderColor: "#ef4444",
+                        }}
+                      />,
+                      "П1 — Пограничные хабы"
+                    )}
+                    {renderSubToggle(
+                      "П2",
+                      !hiddenCoverage.has("П2"),
+                      () => toggleInSet(setHiddenCoverage, "П2"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#3b82f633",
+                          borderColor: "#3b82f6",
+                        }}
+                      />,
+                      "П2 — Крупные внутренние хабы"
+                    )}
+                    {renderSubToggle(
+                      "П3",
+                      !hiddenCoverage.has("П3"),
+                      () => toggleInSet(setHiddenCoverage, "П3"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#22c55e33",
+                          borderColor: "#22c55e",
+                        }}
+                      />,
+                      "П3 — Морские порты (Каспий)"
+                    )}
+                    {renderSubToggle(
+                      "П4",
+                      !hiddenCoverage.has("П4"),
+                      () => toggleInSet(setHiddenCoverage, "П4"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#f59e0b33",
+                          borderColor: "#f59e0b",
+                        }}
+                      />,
+                      "П4 — КДС городские терминалы"
+                    )}
+                    {renderSubToggle(
+                      "П5",
+                      !hiddenCoverage.has("П5"),
+                      () => toggleInSet(setHiddenCoverage, "П5"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#a855f733",
+                          borderColor: "#a855f7",
+                        }}
+                      />,
+                      "П5 — Сеть КДС региональная"
+                    )}
+                    {renderSubToggle(
+                      "П6",
+                      !hiddenCoverage.has("П6"),
+                      () => toggleInSet(setHiddenCoverage, "П6"),
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border"
+                        style={{
+                          backgroundColor: "#ec489933",
+                          borderColor: "#ec4899",
+                        }}
+                      />,
+                      "П6 — Новые объекты 2025-2026"
                     )}
                     {renderSubToggle(
                       "industrial",
