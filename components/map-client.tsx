@@ -778,7 +778,7 @@ function CoverageAnalysisLayer({
       layers.push(circle);
     }
 
-    for (const zone of hide.has("industrial") ? [] : industrialZones) {
+    for (const zone of industrialZones) {
       const marker = L.circleMarker([zone.lat, zone.lng], {
         radius: 8,
         color: "#f97316",
@@ -798,7 +798,7 @@ function CoverageAnalysisLayer({
       layers.push(marker);
     }
 
-    for (const city of hide.has("cities") ? [] : majorCities) {
+    for (const city of majorCities) {
       const marker = L.circleMarker([city.lat, city.lng], {
         radius: 6,
         color: "#06b6d4",
@@ -884,7 +884,7 @@ function CoverageAnalysisLayer({
       layers.push(label);
     }
 
-    for (const dz of hide.has("duplication") ? [] : duplicationZones) {
+    for (const dz of duplicationZones) {
       const polygon = L.polygon(dz.points, {
         color: "#a855f7",
         fillColor: "#a855f7",
@@ -2023,20 +2023,14 @@ export default function MapClient({ centers }: MapClientProps) {
                       />,
                       "П6 — Новые объекты 2025-2026"
                     )}
-                    {renderSubToggle(
-                      "industrial",
-                      !hiddenCoverage.has("industrial"),
-                      () => toggleInSet(setHiddenCoverage, "industrial"),
-                      <span className="w-3 h-3 rounded-full bg-orange-400 border border-orange-600" />,
-                      "Промышленные зоны"
-                    )}
-                    {renderSubToggle(
-                      "cities",
-                      !hiddenCoverage.has("cities"),
-                      () => toggleInSet(setHiddenCoverage, "cities"),
-                      <span className="w-3 h-3 rounded-full bg-cyan-400 border border-cyan-600" />,
-                      "Крупные города"
-                    )}
+                    <div className="flex items-center gap-2 pl-[26px] py-0.5 text-xs text-muted-foreground">
+                      <span className="w-3 h-3 rounded-full flex-shrink-0 bg-orange-400 border border-orange-600" />
+                      <span>Промышленные зоны</span>
+                    </div>
+                    <div className="flex items-center gap-2 pl-[26px] py-0.5 text-xs text-muted-foreground">
+                      <span className="w-3 h-3 rounded-full flex-shrink-0 bg-cyan-400 border border-cyan-600" />
+                      <span>Крупные города</span>
+                    </div>
                     {renderSubToggle(
                       "voids",
                       !hiddenCoverage.has("voids"),
@@ -2044,13 +2038,10 @@ export default function MapClient({ centers }: MapClientProps) {
                       <span className="w-5 h-3 rounded border" style={{ backgroundColor: "rgba(245,158,11,0.1)", borderColor: "#d97706", borderStyle: "dashed" }} />,
                       "«Пустоты» — штриховка"
                     )}
-                    {renderSubToggle(
-                      "duplication",
-                      !hiddenCoverage.has("duplication"),
-                      () => toggleInSet(setHiddenCoverage, "duplication"),
-                      <span className="w-5 h-3 rounded border" style={{ backgroundColor: "rgba(168,85,247,0.2)", borderColor: "#a855f7" }} />,
-                      "«Дублирование» — цвет"
-                    )}
+                    <div className="flex items-center gap-2 pl-[26px] py-0.5 text-xs text-muted-foreground">
+                      <span className="w-5 h-3 rounded flex-shrink-0 border" style={{ backgroundColor: "rgba(168,85,247,0.2)", borderColor: "#a855f7" }} />
+                      <span>«Дублирование» — цвет</span>
+                    </div>
                   </div>
                 )}
               </>
