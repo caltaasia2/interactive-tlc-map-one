@@ -1,14 +1,12 @@
-# CALTA — Eurasian transport corridors
+# Евразийские транспортные коридоры CALTA
 
-Added a separate Eurasian corridor layer alongside the existing Kazakhstan corridor layer.
+В режиме «Коридоры» доступны два независимых раздела: «Коридоры Казахстана» (исходные линии из `lib/corridors.ts`) и «Коридоры Евразии» (новые международные линии из `lib/eurasian-corridors.ts`).
 
-The new layer contains five independently switchable routes based on the user's one-page PDF map:
-- Northern TAJM — 15 days (green)
-- Trans-Caspian route — 14–15 days (orange)
-- North–South — 16 days (ochre)
-- Russia–China–Central Asia — 12–14 days (yellow)
-- Trans-Siberian route — 18–21 days (red)
+Для каждого из пяти евразийских маршрутов есть отдельный переключатель и цветовая линия:
+- Северный ТАЖМ — зелёный, 15 дней;
+- Транскаспийский маршрут — оранжевый, 14–15 дней;
+- Север – Юг — охра/коричневый, 16 дней;
+- Россия – Китай – Центральная Азия — жёлтый, 12–14 дней;
+- Транссибирский маршрут — красный, 18–21 день.
 
-The lines are schematic reconstructions from the source map's named cities and logistics nodes, not surveyed railway/road geometries or live routing data. They can be refined with official GIS line data later.
-
-The dedicated "Коридоры" map mode zooms out to show the Europe–Asia extent. In the layer panel, Kazakhstan and Eurasian corridors have separate master switches and individual route switches.
+Геометрия линий и узлов подготовлена по предоставленной схеме CALTA. Это картографическая реконструкция по изображению, а не официальные треки железнодорожных/автомобильных линий или GIS-данные перевозчиков; для точного навигационного применения координаты нужно сверить с утверждёнными маршрутными данными.
