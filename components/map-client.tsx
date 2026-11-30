@@ -22,7 +22,17 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { createPortal } from "react-dom";
 import { TlcCenter } from "@/lib/mock-data";
-import { transportCorridors, borderCrossings, highways } from "@/lib/corridors";
+import {
+  transportCorridors,
+  borderCrossings,
+  highways,
+  type TransportCorridor,
+} from "@/lib/corridors";
+
+// Международные маршруты (Евразия) — отдельная группа со своими переключателями
+const isEurasia = (id: string) => id.startsWith("eur-");
+const kzCorridorList = transportCorridors.filter((c) => !isEurasia(c.id));
+const eurCorridorList = transportCorridors.filter((c) => isEurasia(c.id));
 import {
   industrialZones,
   majorCities,
@@ -939,6 +949,7 @@ export default function MapClient({ centers }: MapClientProps) {
     new Set(["Действующий", "Строится", "Проект"])
   );
   const [showCorridors, setShowCorridors] = useState(true);
+  const [showEurasia, setShowEurasia] = useState(true);
   const [showHighways, setShowHighways] = useState(true);
   const [showCityLabels, setShowCityLabels] = useState(true);
   const [hiddenDensity, setHiddenDensity] = useState<Set<string>>(new Set());
@@ -975,11 +986,12 @@ export default function MapClient({ centers }: MapClientProps) {
   const showTLCsInOverview = mapMode === "overview" || mapMode === "corridor";
   const showTLCsInCartogram = mapMode === "cartogram";
   const showCorridorsEffective =
-    mapMode === "corridor" ? true : mapMode === "overview" && showCorridors;
+    (mapMode === "overview" || mapMode === "corridor") && showCorridors;
+  const showEurasiaEffective =
+    (mapMode === "overview" || mapMode === "corridor") && showEurasia;
   const showHighwaysEffective = mapMode === "overview" && showHighways;
   const showAgglomerations = mapMode === "overview" && showCityLabels;
-  const showBorderCrossings =
-    (mapMode === "overview" && showCorridors) || mapMode === "corridor";
+  const showBorderCrossings = showCorridorsEffective;
   const showWarehouseChoropleth = mapMode === "cartogram";
   const showDensityEffective = mapMode === "overview" && showDensity;
   const showGdpEffective = mapMode === "overview" && showGdp;
@@ -1050,13 +1062,63 @@ export default function MapClient({ centers }: MapClientProps) {
     });
   };
 
+  const isGroupOn = (id: string) =>
+    isEurasia(id) ? showEurasiaEffective : showCorridorsEffective;
+
   const visibleCorridors = transportCorridors.filter(
-    (c) => !hiddenCorridors.has(c.id)
+    (c) => !hiddenCorridors.has(c.id) && isGroupOn(c.id)
   );
 
-  const renderCorridorToggles = (showBorderRow: boolean) => (
+  const renderCorridorGroup = (
+    title: string,
+    checked: boolean,
+    onChange: (v: boolean) => void,
+    tip: string,
+    list: TransportCorridor[],
+    borderRow: boolean
+  ) => (
     <>
-      {transportCorridors.map((c) => {
+      <label className="flex items-center gap-2.5 cursor-pointer select-none group mb-1 px-1 py-1 rounded-lg hover:bg-indigo-50/50 transition-colors">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="sr-only"
+        />
+        <span
+          className={`w-4 h-4 rounded border-2 flex-shrink-0 transition-all duration-200 ${
+            checked ? "border-transparent scale-110" : "border-muted-foreground/30"
+          }`}
+          style={{
+            backgroundColor: checked ? "#6366f1" : "transparent",
+            boxShadow: checked ? "0 0 8px rgba(99,102,241,0.4)" : "none",
+          }}
+        />
+        <Route className="h-3.5 w-3.5 text-indigo-500" />
+        <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
+          {title}
+        </span>
+        <InfoTip text={tip} />
+      </label>
+      {checked && (
+        <div className="space-y-0.5 pl-5 mb-2">
+          {renderCorridorToggles(borderRow, list)}
+        </div>
+      )}
+    </>
+  );
+
+  const KZ_TIP =
+    "Коридоры внутри Казахстана (ТМТМ, Север-Юг, Западный и др.) и пограничные переходы. Каждый коридор можно включать отдельно в списке ниже.";
+  const EUR_TIP =
+    "Международные маршруты из схемы «Интеграция Казахстана в международные транспортные коридоры». Показан только участок по территории Казахстана — от границы до границы. Каждый маршрут можно включать отдельно.";
+
+  const renderCorridorToggles = (
+    showBorderRow: boolean,
+    list: TransportCorridor[] = transportCorridors
+  ) => (
+    <>
+      {list.map((c) => {
         const on = !hiddenCorridors.has(c.id);
         return (
           <button
@@ -1214,22 +1276,26 @@ export default function MapClient({ centers }: MapClientProps) {
   const visibleCorridorNodes = useMemo(
     () =>
       new Map(
-        Array.from(corridorNodes).filter(([id]) => !hiddenCorridors.has(id))
+        Array.from(corridorNodes).filter(
+          ([id]) => !hiddenCorridors.has(id) && isGroupOn(id)
+        )
       ),
-    [corridorNodes, hiddenCorridors]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [corridorNodes, hiddenCorridors, showCorridorsEffective, showEurasiaEffective]
   );
 
   const corridorLines = useMemo(() => {
     const lines: LaneLine[] = [];
     for (const c of transportCorridors) {
-      if (hiddenCorridors.has(c.id)) continue;
+      if (hiddenCorridors.has(c.id) || !isGroupOn(c.id)) continue;
       lines.push({ key: c.id, corridorId: c.id, points: c.points });
       (c.branches ?? []).forEach((b, bi) =>
         lines.push({ key: `${c.id}-b${bi}`, corridorId: c.id, points: b })
       );
     }
     return { lines, lanes: computeLanes(lines) };
-  }, [hiddenCorridors]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hiddenCorridors, showCorridorsEffective, showEurasiaEffective]);
 
   const corridorPositions = useMemo(() => {
     const stepPx = (mapMode === "corridor" ? 5 : 3.5) + 1;
@@ -1257,7 +1323,7 @@ export default function MapClient({ centers }: MapClientProps) {
       <MapContainer
         center={[48.0, 68.0]}
         zoom={5}
-        minZoom={2}
+        minZoom={4}
         maxZoom={10}
         className="h-full w-full"
         scrollWheelZoom={true}
@@ -1435,7 +1501,7 @@ export default function MapClient({ centers }: MapClientProps) {
               </Popup>
             </Marker>
           ))}
-        {showCorridorsEffective && (
+        {(showCorridorsEffective || showEurasiaEffective) && (
           <>
             {visibleCorridors.map((corridor) => (
               <Fragment key={corridor.id}>
@@ -1480,15 +1546,33 @@ export default function MapClient({ centers }: MapClientProps) {
                     </Tooltip>
                   </Polyline>
                 ))}
-                {corridor.points.filter((point) => point.name).map((point, pointIndex) => (
-                  <Marker
-                    key={`${corridor.id}-named-point-${pointIndex}`}
-                    position={[point.lat, point.lng]}
-                    icon={createCorridorNodeIcon(corridor.color)}
-                  >
-                    <Tooltip direction="top" offset={[0, -5]}>{point.name}</Tooltip>
-                  </Marker>
-                ))}
+                {(() => {
+                  const seen = new Set<string>();
+                  return [corridor.points, ...(corridor.branches ?? [])].flatMap(
+                    (pts, li) => {
+                      const pos = corridorPositions.get(
+                        li === 0 ? corridor.id : `${corridor.id}-b${li - 1}`
+                      );
+                      return pts.map((point, pi) => {
+                        if (!point.name) return null;
+                        const k = `${point.name}|${point.lat.toFixed(2)}|${point.lng.toFixed(2)}`;
+                        if (seen.has(k)) return null;
+                        seen.add(k);
+                        return (
+                          <Marker
+                            key={`${corridor.id}-named-${li}-${pi}`}
+                            position={pos?.[pi] ?? [point.lat, point.lng]}
+                            icon={createCorridorNodeIcon(corridor.color)}
+                          >
+                            <Tooltip direction="top" offset={[0, -5]}>
+                              {point.name}
+                            </Tooltip>
+                          </Marker>
+                        );
+                      });
+                    }
+                  );
+                })()}
                 <Marker
                   position={
                     corridor.labelPoint
@@ -1745,39 +1829,21 @@ export default function MapClient({ centers }: MapClientProps) {
               <>
                 <hr className="my-4 border-t border-indigo-100/30" />
 
-                <label className="flex items-center gap-2.5 cursor-pointer select-none group mb-1 px-1 py-1 rounded-lg hover:bg-indigo-50/50 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={showCorridors}
-                    onChange={(e) => setShowCorridors(e.target.checked)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`w-4 h-4 rounded border-2 flex-shrink-0 transition-all duration-200 ${
-                      showCorridors
-                        ? "border-transparent scale-110"
-                        : "border-muted-foreground/30"
-                    }`}
-                    style={{
-                      backgroundColor: showCorridors
-                        ? "#6366f1"
-                        : "transparent",
-                      boxShadow: showCorridors
-                        ? "0 0 8px rgba(99,102,241,0.4)"
-                        : "none",
-                    }}
-                  />
-                  <Route className="h-3.5 w-3.5 text-indigo-500" />
-                  <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
-                    Транспортные коридоры
-                  </span>
-                  <InfoTip text="Международные маршруты (ТМТМ, Север-Юг, Западный и др.) и пограничные переходы. Каждый коридор можно включать отдельно в списке ниже." />
-                </label>
-
-                {showCorridors && (
-                  <div className="space-y-0.5 pl-5 mb-2">
-                    {renderCorridorToggles(true)}
-                  </div>
+                {renderCorridorGroup(
+                  "Транспортные коридоры Казахстан",
+                  showCorridors,
+                  setShowCorridors,
+                  KZ_TIP,
+                  kzCorridorList,
+                  true
+                )}
+                {renderCorridorGroup(
+                  "Транспортные коридоры Евразия",
+                  showEurasia,
+                  setShowEurasia,
+                  EUR_TIP,
+                  eurCorridorList,
+                  false
                 )}
 
                 <label className="flex items-center gap-2.5 cursor-pointer select-none group mb-1 px-1 py-1 rounded-lg hover:bg-indigo-50/50 transition-colors">
@@ -2060,13 +2126,22 @@ export default function MapClient({ centers }: MapClientProps) {
             {mapMode === "corridor" && (
               <>
                 <hr className="my-4 border-t border-indigo-100/30" />
-                <div className="space-y-1.5 pl-1">
-                  <p className="text-xs font-semibold text-foreground/70 mb-2 flex items-center gap-1.5">
-                    Транспортные коридоры
-                    <InfoTip text="Все транспортные коридоры собраны в одном списке. Международные маршруты показаны только на участке прохождения по территории Казахстана — от одной границы до другой. Участки за пределами страны не отображаются." />
-                  </p>
-                  {renderCorridorToggles(showBorderCrossings)}
-                </div>
+                {renderCorridorGroup(
+                  "Транспортные коридоры Казахстан",
+                  showCorridors,
+                  setShowCorridors,
+                  KZ_TIP,
+                  kzCorridorList,
+                  true
+                )}
+                {renderCorridorGroup(
+                  "Транспортные коридоры Евразия",
+                  showEurasia,
+                  setShowEurasia,
+                  EUR_TIP,
+                  eurCorridorList,
+                  false
+                )}
               </>
             )}
 
