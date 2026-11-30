@@ -19,6 +19,7 @@ import {
 } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import { createPortal } from "react-dom";
 import { TlcCenter } from "@/lib/mock-data";
 import { transportCorridors, borderCrossings, highways } from "@/lib/corridors";
 import {
@@ -360,6 +361,57 @@ function offsetLine(
     const ll = crs.pointToLatLng(q, zoom);
     return [ll.lat, ll.lng] as [number, number];
   });
+}
+
+function InfoTip({ text }: { text: string }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  const show = () => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const width = 240;
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    setPos({ top: r.bottom + 8, left });
+  };
+  const hide = () => setPos(null);
+
+  return (
+    <>
+      <span
+        ref={ref}
+        role="button"
+        tabIndex={0}
+        aria-label="Описание"
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
+        onClick={(e) => {
+          // не переключать чекбокс, если значок внутри <label>
+          e.preventDefault();
+          e.stopPropagation();
+          if (pos) hide();
+          else show();
+        }}
+        className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border border-indigo-300 bg-indigo-50 text-[10px] font-bold leading-none text-indigo-500 normal-case tracking-normal cursor-help transition-colors hover:bg-indigo-500 hover:text-white"
+      >
+        !
+      </span>
+      {pos &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ position: "fixed", top: pos.top, left: pos.left, width: 240, zIndex: 3000 }}
+            className="pointer-events-none rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs font-normal normal-case tracking-normal leading-relaxed text-slate-700 shadow-xl"
+          >
+            {text}
+          </div>,
+          document.body
+        )}
+    </>
+  );
 }
 
 function ZoomWatcher({ onZoom }: { onZoom: (z: number) => void }) {
@@ -1431,6 +1483,7 @@ export default function MapClient({ centers }: MapClientProps) {
             <h3 className="font-semibold text-xs mb-3 text-indigo-700 uppercase tracking-wider flex items-center gap-1.5">
               <MapIcon className="h-3.5 w-3.5" />
               Режим карты
+              <InfoTip text="Переключает вид карты: «Обзорная» — объекты и слои, «Коридоры» — транспортные маршруты и ТЛЦ рядом с ними, «Картограмма» — данные по областям." />
             </h3>
             <div className="flex gap-1.5 mb-4">
               {MAP_MODES.map((mode) => {
@@ -1459,6 +1512,7 @@ export default function MapClient({ centers }: MapClientProps) {
             <h3 className="font-semibold text-xs mb-3 text-indigo-700 uppercase tracking-wider flex items-center gap-1.5">
               <Globe className="h-3.5 w-3.5" />
               Базовые карты
+              <InfoTip text="Выбор подложки карты: светлая или тёмная карта CARTO либо OpenStreetMap." />
             </h3>
             <div className="space-y-1.5 mb-3">
               {BASE_MAPS.map((m) => (
@@ -1498,6 +1552,7 @@ export default function MapClient({ centers }: MapClientProps) {
                 <h3 className="font-semibold text-xs mb-3 text-rose-600 uppercase tracking-wider flex items-center gap-1.5">
                   <Filter className="h-3.5 w-3.5" />
                   Типы объектов
+                  <InfoTip text="Фильтр ТЛЦ по типу (П1–П6). Снимите галочку, чтобы скрыть выбранный тип с карты." />
                 </h3>
                 <div className="space-y-2">
                   {TYPE_INFO.map((type) => {
@@ -1542,6 +1597,7 @@ export default function MapClient({ centers }: MapClientProps) {
                 <h3 className="font-semibold text-xs mb-3 text-emerald-600 uppercase tracking-wider flex items-center gap-1.5">
                   <Activity className="h-3.5 w-3.5" />
                   Статус
+                  <InfoTip text="Фильтр по стадии готовности: действующие, строящиеся и проектируемые объекты." />
                 </h3>
                 <div className="space-y-2 mb-3">
                   {["Действующий", "Строится", "Проект"].map((status) => {
@@ -1619,6 +1675,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     Транспортные коридоры
                   </span>
+                  <InfoTip text="Международные маршруты (ТМТМ, Север-Юг, Западный и др.) и пограничные переходы. Каждый коридор можно включать отдельно в списке ниже." />
                 </label>
 
                 {showCorridors && (
@@ -1651,6 +1708,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     Автомагистрали
                   </span>
+                  <InfoTip text="Основные автодороги между крупными городами Казахстана." />
                 </label>
 
                 <label className="flex items-center gap-2.5 cursor-pointer select-none group mb-1 px-1 py-1 rounded-lg hover:bg-indigo-50/50 transition-colors">
@@ -1677,6 +1735,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     Названия городов
                   </span>
+                  <InfoTip text="Подписи крупных городов на карте. Выключите, если они мешают." />
                 </label>
 
                 <hr className="my-4 border-t border-indigo-100/30" />
@@ -1705,6 +1764,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     Плотность населения
                   </span>
+                  <InfoTip text="Раскраска областей по числу жителей на квадратный километр." />
                 </label>
 
                 {showDensity && (
@@ -1750,6 +1810,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     ВРП (региональный продукт)
                   </span>
+                  <InfoTip text="Раскраска областей по валовому региональному продукту: чем темнее цвет, тем выше показатель." />
                 </label>
 
                 {showGdp && (
@@ -1795,6 +1856,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <span className="text-xs font-semibold text-foreground/80 group-hover:text-foreground transition-colors">
                     Зоны спроса
                   </span>
+                  <InfoTip text="Анализ покрытия: круги доступности 250 км вокруг ТЛЦ, промышленные зоны, непокрытые зоны и зоны дублирования." />
                 </label>
 
                 {showCoverage && (
@@ -1841,8 +1903,9 @@ export default function MapClient({ centers }: MapClientProps) {
               <>
                 <hr className="my-4 border-t border-indigo-100/30" />
                 <div className="space-y-1.5 pl-1">
-                  <p className="text-xs font-semibold text-foreground/70 mb-2">
+                  <p className="text-xs font-semibold text-foreground/70 mb-2 flex items-center gap-1.5">
                     Транспортные оси
+                    <InfoTip text="Международные транспортные маршруты. Включайте и выключайте каждый отдельно: на карте остаются только выбранные, а ТЛЦ рядом с ними подсвечиваются." />
                   </p>
                   {renderCorridorToggles(showBorderCrossings)}
                 </div>
@@ -1855,6 +1918,7 @@ export default function MapClient({ centers }: MapClientProps) {
                 <h3 className="font-semibold text-xs mb-3 text-orange-600 uppercase tracking-wider flex items-center gap-1.5">
                   <Warehouse className="h-3.5 w-3.5" />
                   Доля складских площадей
+                  <InfoTip text="Раскраска областей по доле в общем складском фонде страны. Чем темнее цвет, тем больше доля региона." />
                 </h3>
                 <div className="space-y-1 pl-1 mb-2">
                   {WAREHOUSE_BREAKS.map((b) => (
