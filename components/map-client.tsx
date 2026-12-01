@@ -739,6 +739,46 @@ function HighwayLayer({ visible }: { visible: boolean }) {
   return null;
 }
 
+// Обрезка отрезка по выпуклому многоугольнику (алгоритм Кируса–Бека).
+// Точки и результат — в формате [lat, lng].
+function clipSegmentToConvex(
+  p1: [number, number],
+  p2: [number, number],
+  poly: [number, number][]
+): [number, number][] | null {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    area += a[1] * b[0] - b[1] * a[0];
+  }
+  const pts = area < 0 ? [...poly].reverse() : poly;
+  const dy = p2[0] - p1[0];
+  const dx = p2[1] - p1[1];
+  let t0 = 0;
+  let t1 = 1;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const ex = b[1] - a[1];
+    const ey = b[0] - a[0];
+    const num = ex * (p1[0] - a[0]) - ey * (p1[1] - a[1]);
+    const den = ex * dy - ey * dx;
+    if (den === 0) {
+      if (num < 0) return null;
+    } else {
+      const t = -num / den;
+      if (den > 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+    }
+    if (t0 > t1) return null;
+  }
+  return [
+    [p1[0] + t0 * dy, p1[1] + t0 * dx],
+    [p1[0] + t1 * dy, p1[1] + t1 * dx],
+  ];
+}
+
 function CoverageAnalysisLayer({
   centers,
   visible,
@@ -849,37 +889,49 @@ function CoverageAnalysisLayer({
       const minLng = Math.min(...lngs);
       const maxLng = Math.max(...lngs);
 
+      // Штриховка строго внутри контура зоны: диагонали обрезаются по полигону
       const step = 0.12;
       const diagLen = Math.max(maxLat - minLat, maxLng - minLng);
       const offset = -diagLen;
+      const hatchA: [number, number][][] = [];
+      const hatchB: [number, number][][] = [];
 
       for (
         let start = offset;
         start <= maxLng - minLng + diagLen;
         start += step
       ) {
-        const p1: [number, number] = [minLat, minLng + start];
-        const p2: [number, number] = [maxLat, minLng + start + diagLen];
-        const hatchLine = L.polyline([p1, p2], {
-          color: "#d97706",
-          weight: 1,
-          opacity: 0.35,
-          interactive: false,
-        });
-        hatchLine.addTo(map);
-        layers.push(hatchLine);
-
-        const p3: [number, number] = [minLat, minLng + start + diagLen];
-        const p4: [number, number] = [maxLat, minLng + start];
-        const hatchCross = L.polyline([p3, p4], {
-          color: "#d97706",
-          weight: 1,
-          opacity: 0.25,
-          interactive: false,
-        });
-        hatchCross.addTo(map);
-        layers.push(hatchCross);
+        const segA = clipSegmentToConvex(
+          [minLat, minLng + start],
+          [maxLat, minLng + start + diagLen],
+          vz.points as [number, number][]
+        );
+        if (segA) hatchA.push(segA);
+        const segB = clipSegmentToConvex(
+          [minLat, minLng + start + diagLen],
+          [maxLat, minLng + start],
+          vz.points as [number, number][]
+        );
+        if (segB) hatchB.push(segB);
       }
+
+      const hatchLine = L.polyline(hatchA, {
+        color: "#d97706",
+        weight: 1,
+        opacity: 0.35,
+        interactive: false,
+      });
+      hatchLine.addTo(map);
+      layers.push(hatchLine);
+
+      const hatchCross = L.polyline(hatchB, {
+        color: "#d97706",
+        weight: 1,
+        opacity: 0.25,
+        interactive: false,
+      });
+      hatchCross.addTo(map);
+      layers.push(hatchCross);
 
       const label = L.marker([(minLat + maxLat) / 2, (minLng + maxLng) / 2], {
         icon: plateIcon("void-label", vz.name, "#d97706", {
