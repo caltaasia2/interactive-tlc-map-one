@@ -474,7 +474,7 @@ function DensityLayer({
     const full = buildGeoJsonFeatureCollection(regionsDensity);
     const geoJson: GeoJSON.FeatureCollection = {
       ...full,
-      features: full.features.filter((f) => {
+      features: full.features.filter((f: GeoJSON.Feature) => {
         const v = f.properties?.density ?? 0;
         const b = DENSITY_BREAKS.find((x) => v >= x.min && v < x.max);
         return !(b && hiddenSet.has(b.label));
@@ -528,7 +528,7 @@ function GdpLayer({
     const full = buildGrpGeoJsonFeatureCollection(regionsGrp);
     const geoJson: GeoJSON.FeatureCollection = {
       ...full,
-      features: full.features.filter((f) => {
+      features: full.features.filter((f: GeoJSON.Feature) => {
         const v = f.properties?.grp ?? 0;
         const b = GRP_BREAKS.find((x) => v >= x.min && v < x.max);
         return !(b && hiddenSet.has(b.label));
