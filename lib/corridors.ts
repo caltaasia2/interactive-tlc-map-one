@@ -1,5 +1,3 @@
-import { clipLinesToKazakhstan, isInsideKazakhstan } from "@/lib/clip-to-kz";
-
 export interface CorridorPoint {
   lat: number;
   lng: number;
@@ -28,7 +26,7 @@ export interface BorderCrossing {
   direction: string;
 }
 
-const rawTransportCorridors: TransportCorridor[] = [
+export const transportCorridors: TransportCorridor[] = [
   {
     id: "tmtm",
     name: "ТМТМ / Средний коридор",
@@ -500,11 +498,9 @@ export interface Highway {
   id: string;
   name: string;
   points: CorridorPoint[];
-  /** Дополнительные участки той же трассы после обрезки по границе */
-  branches?: CorridorPoint[][];
 }
 
-const rawHighways: Highway[] = [
+export const highways: Highway[] = [
   {
     id: "m36",
     name: "M-36 (Астана — Алматы)",
@@ -763,67 +759,3 @@ export const borderCrossings: BorderCrossing[] = [
     direction: "Кыргызстан",
   },
 ];
-
-// ---------------------------------------------------------------------------
-// Обрезка по границе Казахстана: за пределами страны линии не рисуются.
-// ---------------------------------------------------------------------------
-
-/**
- * Паромная линия идёт по Каспийскому морю, которое не входит в сухопутный контур.
- * Оставляем только казахстанскую половину переправы (до этой широты, примерно середина пути до Баку).
- */
-const FERRY_LAST_LAT = 42.0;
-
-function trimFerry(points: CorridorPoint[]): CorridorPoint[] {
-  const out: CorridorPoint[] = [];
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    if (p.lat >= FERRY_LAST_LAT) {
-      out.push(p);
-      continue;
-    }
-    const prev = points[i - 1];
-    if (prev && prev.lat >= FERRY_LAST_LAT) {
-      const t = (prev.lat - FERRY_LAST_LAT) / (prev.lat - p.lat);
-      out.push({ lat: FERRY_LAST_LAT, lng: prev.lng + (p.lng - prev.lng) * t });
-    }
-    break;
-  }
-  return out;
-}
-
-function clipCorridor(c: TransportCorridor): TransportCorridor {
-  if (c.id === "ferry") {
-    const points = trimFerry(c.points);
-    const labelPoint = points[Math.floor(points.length / 2)];
-    return { ...c, points, labelPoint };
-  }
-  const { main, rest } = clipLinesToKazakhstan([c.points, ...(c.branches ?? [])]);
-  return {
-    ...c,
-    points: main,
-    branches: rest.length > 0 ? rest : undefined,
-    labelPoint: undefined,
-  };
-}
-
-function clipHighway(h: Highway): Highway {
-  const { main, rest } = clipLinesToKazakhstan([h.points]);
-  return { ...h, points: main, branches: rest.length > 0 ? rest : undefined };
-}
-
-export const transportCorridors: TransportCorridor[] = rawTransportCorridors
-  .map((c) => {
-    const clipped = clipCorridor(c);
-    // Подпись линии оставляем на месте, если исходная точка лежит внутри страны
-    const keep =
-      c.labelPoint &&
-      clipped.points.length > 0 &&
-      isInsideKazakhstan(c.labelPoint.lat, c.labelPoint.lng);
-    return keep ? { ...clipped, labelPoint: c.labelPoint } : clipped;
-  })
-  .filter((c) => c.points.length >= 2);
-
-export const highways: Highway[] = rawHighways
-  .map(clipHighway)
-  .filter((h) => h.points.length >= 2);
