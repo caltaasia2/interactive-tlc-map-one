@@ -29,12 +29,6 @@ import {
   type TransportCorridor,
 } from "@/lib/corridors";
 
-/** Область просмотра: Казахстан с небольшим запасом по краям */
-const KZ_VIEW_BOUNDS: L.LatLngBoundsExpression = [
-  [38.5, 44.0],
-  [56.5, 92.0],
-];
-
 // Международные маршруты (Евразия) — отдельная группа со своими переключателями
 const isEurasia = (id: string) => id.startsWith("eur-");
 const kzCorridorList = transportCorridors.filter((c) => !isEurasia(c.id));
@@ -234,24 +228,9 @@ function plateIcon(
   className: string,
   name: string,
   accent: string,
-  opts: {
-    fontSize?: number;
-    weight?: number;
-    bg?: string;
-    pad?: string;
-    /** "above" — подпись над точкой, чтобы не закрывать маркер */
-    anchor?: "center" | "above";
-  } = {}
+  opts: { fontSize?: number; weight?: number; bg?: string; pad?: string } = {}
 ) {
-  const {
-    fontSize = 12,
-    weight = 600,
-    bg = "rgba(255,255,255,0.95)",
-    pad = "4px 11px 4px 9px",
-    anchor = "center",
-  } = opts;
-  const translate =
-    anchor === "above" ? "translate(-50%, calc(-100% - 16px))" : "translate(-50%, -50%)";
+  const { fontSize = 12, weight = 600, bg = "rgba(255,255,255,0.95)", pad = "4px 11px 4px 9px" } = opts;
   return new L.DivIcon({
     className,
     html: `<div style="
@@ -260,7 +239,7 @@ function plateIcon(
       gap: 6px;
       width: max-content;
       max-width: 260px;
-      transform: ${translate};
+      transform: translate(-50%, -50%);
       padding: ${pad};
       background: ${bg};
       color: #1e293b;
@@ -297,10 +276,7 @@ function createHighwayLabelIcon(name: string) {
 }
 
 function createAgglomerationIcon(name: string) {
-  return plateIcon("agglomeration-label", name, "#6366f1", {
-    fontSize: 12,
-    anchor: "above",
-  });
+  return plateIcon("agglomeration-label", name, "#6366f1", { fontSize: 12 });
 }
 
 function getMidpoint(points: { lat: number; lng: number }[]): [number, number] {
@@ -459,65 +435,6 @@ function ZoomWatcher({ onZoom }: { onZoom: (z: number) => void }) {
       map.off("zoomend", handler);
     };
   }, [map, onZoom]);
-  return null;
-}
-
-/**
- * Прячет подписи, которые перекрывают друг друга. Приоритет: города → коридоры → трассы.
- * Пересчитывается при каждом изменении масштаба, сдвиге карты и переключении слоёв.
- */
-function LabelDeclutter({ signature }: { signature: string }) {
-  const map = useMap();
-
-  useEffect(() => {
-    const container = map.getContainer();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const run = () => {
-      const groups = [
-        ".agglomeration-label",
-        ".corridor-label",
-        ".highway-label",
-      ].map((sel) =>
-        Array.from(container.querySelectorAll<HTMLElement>(sel))
-      );
-      groups.flat().forEach((el) => {
-        el.style.visibility = "";
-      });
-      const kept: DOMRect[] = [];
-      for (const group of groups) {
-        for (const el of group) {
-          const box = el.firstElementChild?.getBoundingClientRect();
-          if (!box || box.width === 0) continue;
-          const clash = kept.some(
-            (r) =>
-              box.left < r.right + 3 &&
-              box.right > r.left - 3 &&
-              box.top < r.bottom + 2 &&
-              box.bottom > r.top - 2
-          );
-          if (clash) {
-            el.style.visibility = "hidden";
-          } else {
-            kept.push(box);
-          }
-        }
-      }
-    };
-
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(run, 60);
-    };
-
-    schedule();
-    map.on("zoomend moveend", schedule);
-    return () => {
-      if (timer) clearTimeout(timer);
-      map.off("zoomend moveend", schedule);
-    };
-  }, [map, signature]);
-
   return null;
 }
 
@@ -789,19 +706,17 @@ function HighwayLayer({ visible }: { visible: boolean }) {
     const labels: L.Marker[] = [];
 
     for (const highway of highways) {
-      for (const part of [highway.points, ...(highway.branches ?? [])]) {
-        const polyline = L.polyline(
-          part.map((p) => [p.lat, p.lng] as [number, number]),
-          {
-            color: "#888",
-            weight: 2.5,
-            opacity: 0.7,
-            dashArray: "8, 6",
-          }
-        );
-        polyline.addTo(map);
-        polylines.push(polyline);
-      }
+      const positions = highway.points.map(
+        (p) => [p.lat, p.lng] as [number, number]
+      );
+      const polyline = L.polyline(positions, {
+        color: "#888",
+        weight: 2.5,
+        opacity: 0.7,
+        dashArray: "8, 6",
+      });
+      polyline.addTo(map);
+      polylines.push(polyline);
 
       const mid = Math.floor(highway.points.length / 2);
       const label = L.marker(
@@ -1462,8 +1377,6 @@ export default function MapClient({ centers }: MapClientProps) {
         zoom={5}
         minZoom={4}
         maxZoom={10}
-        maxBounds={KZ_VIEW_BOUNDS}
-        maxBoundsViscosity={0.85}
         className="h-full w-full"
         scrollWheelZoom={true}
         zoomControl={true}
@@ -1481,16 +1394,6 @@ export default function MapClient({ centers }: MapClientProps) {
         />
         <WarehouseLayer visible={showWarehouseChoropleth} />
         <ZoomWatcher onZoom={setMapZoom} />
-        <LabelDeclutter
-          signature={[
-            mapMode,
-            showCorridorsEffective,
-            showEurasiaEffective,
-            showHighwaysEffective,
-            showAgglomerations,
-            Array.from(hiddenCorridors).sort().join("|"),
-          ].join(":")}
-        />
         
         <AgglomerationLabels visible={showAgglomerations} />
         <HighwayLayer visible={showHighwaysEffective} />
