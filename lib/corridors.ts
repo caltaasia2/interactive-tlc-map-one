@@ -697,16 +697,16 @@ export const borderCrossings: BorderCrossing[] = [
   },
   {
     id: "bc-002",
-    name: "Хоргос (авто)",
-    lat: 44.0833,
-    lng: 80.4167,
+    name: "Хоргос (авто, ж/д)",
+    lat: 44.231,
+    lng: 80.373,
     direction: "КНР",
   },
   {
     id: "bc-003",
     name: "Уральск — Озинки",
-    lat: 51.23,
-    lng: 51.37,
+    lat: 51.47,
+    lng: 50.527,
     direction: "РФ",
   },
   {
@@ -719,8 +719,8 @@ export const borderCrossings: BorderCrossing[] = [
   {
     id: "bc-005",
     name: "Атырау — Астрахань",
-    lat: 47.12,
-    lng: 51.88,
+    lat: 46.588,
+    lng: 49.305,
     direction: "РФ",
   },
   {
@@ -754,8 +754,22 @@ export const borderCrossings: BorderCrossing[] = [
   {
     id: "bc-010",
     name: "Тараз — Чалдовар",
-    lat: 42.87,
-    lng: 71.37,
+    lat: 43.189,
+    lng: 74.12,
     direction: "Кыргызстан",
+  },
+  {
+    id: "bc-011",
+    name: "Алтынколь (ж/д)",
+    lat: 44.201,
+    lng: 80.364,
+    direction: "КНР",
+  },
+  {
+    id: "bc-012",
+    name: "Бахты",
+    lat: 46.658,
+    lng: 82.811,
+    direction: "КНР",
   },
 ];
