@@ -29,12 +29,6 @@ import {
   type TransportCorridor,
 } from "@/lib/corridors";
 
-/** Область просмотра: Казахстан с небольшим запасом по краям */
-const KZ_VIEW_BOUNDS: L.LatLngBoundsExpression = [
-  [38.5, 44.0],
-  [56.5, 92.0],
-];
-
 // Международные маршруты (Евразия) — отдельная группа со своими переключателями
 const isEurasia = (id: string) => id.startsWith("eur-");
 const kzCorridorList = transportCorridors.filter((c) => !isEurasia(c.id));
@@ -1414,7 +1408,8 @@ export default function MapClient({ centers }: MapClientProps) {
     () =>
       new Map(
         Array.from(corridorNodes).filter(
-          ([id]) => !hiddenCorridors.has(id) && isGroupOn(id)
+          ([id]) =>
+            !hiddenCorridors.has(id) && isGroupOn(id) && !isEurasia(id)
         )
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1462,8 +1457,6 @@ export default function MapClient({ centers }: MapClientProps) {
         zoom={5}
         minZoom={4}
         maxZoom={10}
-        maxBounds={KZ_VIEW_BOUNDS}
-        maxBoundsViscosity={0.85}
         className="h-full w-full"
         scrollWheelZoom={true}
         zoomControl={true}
@@ -1713,7 +1706,7 @@ export default function MapClient({ centers }: MapClientProps) {
                         li === 0 ? corridor.id : `${corridor.id}-b${li - 1}`
                       );
                       return pts.map((point, pi) => {
-                        if (!point.name) return null;
+                        if (!point.name || isEurasia(corridor.id)) return null;
                         const k = `${point.name}|${point.lat.toFixed(2)}|${point.lng.toFixed(2)}`;
                         if (seen.has(k)) return null;
                         seen.add(k);
