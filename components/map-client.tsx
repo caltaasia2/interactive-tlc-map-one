@@ -309,87 +309,149 @@ interface LaneLine {
   points: { lat: number; lng: number }[];
 }
 
-function distToSegmentDeg(
-  p: { lat: number; lng: number },
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number }
-) {
-  const k = Math.cos((p.lat * Math.PI) / 180);
-  const px = p.lng * k,
-    py = p.lat;
-  const ax = a.lng * k,
-    ay = a.lat;
-  const bx = b.lng * k,
-    by = b.lat;
-  const dx = bx - ax,
-    dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  let t = len2 === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+interface BundledPath {
+  /** сглаженный путь линии (с промежуточными точками) */
+  path: [number, number][];
+  /** индексы исходных вершин внутри path */
+  vertexIdx: number[];
 }
 
-function distToPolylineDeg(
-  p: { lat: number; lng: number },
-  poly: { lat: number; lng: number }[]
-) {
+type Px = { x: number; y: number };
+
+/** Ближайшая к точке p точка ломаной (в пикселях) и расстояние до неё */
+function nearestOnPolyline(p: Px, poly: Px[]): { d: number; q: Px } {
   let best = Infinity;
+  let bq: Px = poly[0];
   for (let i = 0; i < poly.length - 1; i++) {
-    best = Math.min(best, distToSegmentDeg(p, poly[i], poly[i + 1]));
-  }
-  return best;
-}
-
-/** Для каждой вершины линии: номер «полосы» среди линий, идущих рядом */
-function computeLanes(lines: LaneLine[]): Map<string, number[]> {
-  const result = new Map<string, number[]>();
-  for (const line of lines) {
-    const lanes = line.points.map((p) => {
-      const group = lines.filter(
-        (o) =>
-          o === line ||
-          (o.corridorId !== line.corridorId &&
-            distToPolylineDeg(p, o.points) < 0.12)
-      );
-      const rank = group.indexOf(line);
-      return rank - (group.length - 1) / 2;
-    });
-    result.set(line.key, lanes);
-  }
-  return result;
-}
-
-/** Сдвигает линию в пикселях экрана перпендикулярно направлению */
-function offsetLine(
-  points: { lat: number; lng: number }[],
-  lanes: number[],
-  zoom: number,
-  stepPx: number
-): [number, number][] {
-  const crs = L.CRS.EPSG3857;
-  const pts = points.map((p) => crs.latLngToPoint(L.latLng(p.lat, p.lng), zoom));
-  const sm = lanes.map(
-    (v, i) =>
-      (lanes[Math.max(0, i - 1)] + 2 * v + lanes[Math.min(lanes.length - 1, i + 1)]) / 4
-  );
-  return pts.map((pt, i) => {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    let tx = b.x - a.x;
-    let ty = b.y - a.y;
-    const len = Math.hypot(tx, ty) || 1;
-    tx /= len;
-    ty /= len;
-    // единое направление, чтобы встречные линии не менялись местами
-    if (Math.abs(tx) >= Math.abs(ty) * 0.5 ? tx < 0 : ty < 0) {
-      tx = -tx;
-      ty = -ty;
+    const a = poly[i];
+    const b = poly[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const qx = a.x + t * dx;
+    const qy = a.y + t * dy;
+    const d = Math.hypot(p.x - qx, p.y - qy);
+    if (d < best) {
+      best = d;
+      bq = { x: qx, y: qy };
     }
-    const o = sm[i] * stepPx;
-    const q = L.point(pt.x - ty * o, pt.y + tx * o);
-    const ll = crs.pointToLatLng(q, zoom);
-    return [ll.lat, ll.lng] as [number, number];
+  }
+  return { d: best, q: bq };
+}
+
+/**
+ * Раскладывает коридоры, идущие по одному пути, «в притык» друг к другу.
+ * Все расчёты — в пикселях текущего масштаба: линии ближе порога собираются
+ * в пучок, ставятся на общую осевую и сдвигаются ровно на толщину линии,
+ * поэтому они не перекрывают друг друга и между ними нет зазоров.
+ */
+function bundleLines(
+  lines: LaneLine[],
+  zoom: number,
+  weight: number
+): Map<string, BundledPath> {
+  const crs = L.CRS.EPSG3857;
+  const step = weight - 0.25; // небольшой нахлёст, чтобы не было просвета
+  const threshold = weight * 2;
+  const SPACING = 8;
+
+  const orig = lines.map((l) =>
+    l.points.map((p) => crs.latLngToPoint(L.latLng(p.lat, p.lng), zoom))
+  );
+  const boxes = orig.map((pts) => ({
+    minX: Math.min(...pts.map((p) => p.x)) - threshold,
+    maxX: Math.max(...pts.map((p) => p.x)) + threshold,
+    minY: Math.min(...pts.map((p) => p.y)) - threshold,
+    maxY: Math.max(...pts.map((p) => p.y)) + threshold,
+  }));
+
+  const result = new Map<string, BundledPath>();
+
+  lines.forEach((line, li) => {
+    const src = orig[li];
+    // 1. уплотняем линию промежуточными точками
+    const dense: Px[] = [];
+    const vertexIdx: number[] = [];
+    src.forEach((pt, i) => {
+      dense.push({ x: pt.x, y: pt.y });
+      vertexIdx.push(dense.length - 1);
+      if (i < src.length - 1) {
+        const nx = src[i + 1];
+        const n = Math.ceil(Math.hypot(nx.x - pt.x, nx.y - pt.y) / SPACING);
+        for (let k = 1; k < n; k++) {
+          dense.push({
+            x: pt.x + ((nx.x - pt.x) * k) / n,
+            y: pt.y + ((nx.y - pt.y) * k) / n,
+          });
+        }
+      }
+    });
+
+    // 2. для каждой точки: с кем она идёт рядом, общая осевая и номер полосы
+    const dx: number[] = new Array(dense.length).fill(0);
+    const dy: number[] = new Array(dense.length).fill(0);
+    dense.forEach((p, j) => {
+      const mates: { idx: number; q: Px }[] = [];
+      for (let oi = 0; oi < lines.length; oi++) {
+        if (oi === li || lines[oi].corridorId === line.corridorId) continue;
+        const bx = boxes[oi];
+        if (p.x < bx.minX || p.x > bx.maxX || p.y < bx.minY || p.y > bx.maxY) continue;
+        const near = nearestOnPolyline(p, orig[oi]);
+        if (near.d < threshold) mates.push({ idx: oi, q: near.q });
+      }
+      if (mates.length === 0) return;
+
+      const group = [li, ...mates.map((m) => m.idx)].sort((a, b) => a - b);
+      const lane = group.indexOf(li) - (group.length - 1) / 2;
+      const cx = (p.x + mates.reduce((sum, m) => sum + m.q.x, 0)) / group.length;
+      const cy = (p.y + mates.reduce((sum, m) => sum + m.q.y, 0)) / group.length;
+
+      const a = dense[Math.max(0, j - 2)];
+      const b = dense[Math.min(dense.length - 1, j + 2)];
+      let tx = b.x - a.x;
+      let ty = b.y - a.y;
+      const len = Math.hypot(tx, ty) || 1;
+      tx /= len;
+      ty /= len;
+      // единое направление, чтобы встречные линии не менялись местами
+      if (Math.abs(tx) >= Math.abs(ty) * 0.5 ? tx < 0 : ty < 0) {
+        tx = -tx;
+        ty = -ty;
+      }
+      dx[j] = cx - p.x - ty * lane * step;
+      dy[j] = cy - p.y + tx * lane * step;
+    });
+
+    // 3. сглаживаем смещения, чтобы на стыках пучков не было изломов
+    for (let pass = 0; pass < 2; pass++) {
+      const sx = dx.slice();
+      const sy = dy.slice();
+      for (let j = 0; j < dense.length; j++) {
+        let ax = 0;
+        let ay = 0;
+        let c = 0;
+        for (let k = -3; k <= 3; k++) {
+          const jj = j + k;
+          if (jj < 0 || jj >= dense.length) continue;
+          ax += sx[jj];
+          ay += sy[jj];
+          c++;
+        }
+        dx[j] = ax / c;
+        dy[j] = ay / c;
+      }
+    }
+
+    const path = dense.map((p, j) => {
+      const ll = crs.pointToLatLng(L.point(p.x + dx[j], p.y + dy[j]), zoom);
+      return [ll.lat, ll.lng] as [number, number];
+    });
+    result.set(line.key, { path, vertexIdx });
   });
+
+  return result;
 }
 
 function InfoTip({ text }: { text: string }) {
@@ -1425,26 +1487,26 @@ export default function MapClient({ centers }: MapClientProps) {
         lines.push({ key: `${c.id}-b${bi}`, corridorId: c.id, points: b })
       );
     }
-    return { lines, lanes: computeLanes(lines) };
+    return lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hiddenCorridors, showCorridorsEffective, showEurasiaEffective]);
 
+  // пути линий «в притык» (с промежуточными точками) для текущего масштаба
+  const corridorPaths = useMemo(
+    () => bundleLines(corridorLines, mapZoom, mapMode === "corridor" ? 5 : 3.5),
+    [corridorLines, mapZoom, mapMode]
+  );
+  // положения исходных вершин (для подписей и именованных точек)
   const corridorPositions = useMemo(() => {
-    const stepPx = (mapMode === "corridor" ? 5 : 3.5) + 1;
     const out = new Map<string, [number, number][]>();
-    for (const line of corridorLines.lines) {
+    corridorPaths.forEach((bp, key) =>
       out.set(
-        line.key,
-        offsetLine(
-          line.points,
-          corridorLines.lanes.get(line.key) ?? [],
-          mapZoom,
-          stepPx
-        )
-      );
-    }
+        key,
+        bp.vertexIdx.map((i) => bp.path[i])
+      )
+    );
     return out;
-  }, [corridorLines, mapZoom, mapMode]);
+  }, [corridorPaths]);
   const corridorColorMap = useMemo(
     () => new Map(transportCorridors.map((c) => [c.id, c.color])),
     []
@@ -1659,7 +1721,7 @@ export default function MapClient({ centers }: MapClientProps) {
               <Fragment key={corridor.id}>
                 <Polyline
                   positions={
-                    corridorPositions.get(corridor.id) ??
+                    corridorPaths.get(corridor.id)?.path ??
                     corridor.points.map((p) => [p.lat, p.lng] as [number, number])
                   }
                   pathOptions={{
@@ -1680,7 +1742,7 @@ export default function MapClient({ centers }: MapClientProps) {
                   <Polyline
                     key={`${corridor.id}-branch-${bi}`}
                     positions={
-                      corridorPositions.get(`${corridor.id}-b${bi}`) ??
+                      corridorPaths.get(`${corridor.id}-b${bi}`)?.path ??
                       branch.map((p) => [p.lat, p.lng] as [number, number])
                     }
                     pathOptions={{
