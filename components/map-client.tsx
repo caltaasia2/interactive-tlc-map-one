@@ -115,23 +115,24 @@ const BASE_MAPS = [
   },
 ] as const;
 
+// Координаты — центры самих городов, чтобы плашка стояла ровно над городом
 const AGGLOMERATIONS = [
-  { name: "Астана", lat: 51.7, lng: 71.5 },
-  { name: "Алматы", lat: 43.5, lng: 77.3 },
-  { name: "Шымкент", lat: 42.6, lng: 69.9 },
-  { name: "Актобе", lat: 50.6, lng: 57.5 },
-  { name: "Караганда", lat: 50.1, lng: 73.4 },
-  { name: "Павлодар", lat: 52.6, lng: 77.3 },
-  { name: "Атырау", lat: 47.4, lng: 52.2 },
-  { name: "Уральск", lat: 51.5, lng: 51.7 },
-  { name: "Тараз", lat: 43.2, lng: 71.7 },
-  { name: "Усть-Каменогорск", lat: 50.3, lng: 82.9 },
-  { name: "Костанай", lat: 53.5, lng: 63.9 },
-  { name: "Кызылорда", lat: 45.1, lng: 65.8 },
-  { name: "Актау", lat: 43.9, lng: 51.5 },
-  { name: "Семей", lat: 50.7, lng: 80.6 },
-  { name: "Петропавловск", lat: 55.1, lng: 69.4 },
-  { name: "Кокшетау", lat: 53.6, lng: 69.7 },
+  { name: "Астана", lat: 51.169, lng: 71.449 },
+  { name: "Алматы", lat: 43.238, lng: 76.945 },
+  { name: "Шымкент", lat: 42.315, lng: 69.587 },
+  { name: "Актобе", lat: 50.283, lng: 57.167 },
+  { name: "Караганда", lat: 49.806, lng: 73.086 },
+  { name: "Павлодар", lat: 52.287, lng: 76.967 },
+  { name: "Атырау", lat: 47.107, lng: 51.917 },
+  { name: "Уральск", lat: 51.233, lng: 51.367 },
+  { name: "Тараз", lat: 42.9, lng: 71.378 },
+  { name: "Усть-Каменогорск", lat: 49.948, lng: 82.628 },
+  { name: "Костанай", lat: 53.214, lng: 63.632 },
+  { name: "Кызылорда", lat: 44.853, lng: 65.509 },
+  { name: "Актау", lat: 43.65, lng: 51.16 },
+  { name: "Семей", lat: 50.411, lng: 80.228 },
+  { name: "Петропавловск", lat: 54.865, lng: 69.151 },
+  { name: "Кокшетау", lat: 53.285, lng: 69.378 },
 ];
 
 function createIcon(
@@ -245,7 +246,7 @@ function plateIcon(
     anchor = "center",
   } = opts;
   const translate =
-    anchor === "above" ? "translate(-50%, calc(-100% - 16px))" : "translate(-50%, -50%)";
+    anchor === "above" ? "translate(-50%, calc(-100% - 7px))" : "translate(-50%, -50%)";
   return new L.DivIcon({
     className,
     html: `<div style="
