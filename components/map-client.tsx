@@ -1134,6 +1134,89 @@ function CoverageAnalysisLayer({
   return null;
 }
 
+// Раздвигает точки ТЛЦ, чтобы они не закрывали друг друга и значки переходов.
+// Смещение считается в пикселях и пересчитывается при каждом масштабе.
+type SpreadMarker = L.Marker & { _home?: L.LatLng; _placed?: L.LatLng };
+
+function SpreadMarkers() {
+  const map = useMap();
+  const run = useRef<() => void>(() => {});
+
+  run.current = () => {
+    const items: { m: SpreadMarker; p: L.Point; home: L.Point; r: number; fixed: boolean }[] = [];
+    map.eachLayer((layer) => {
+      if (!(layer instanceof L.Marker)) return;
+      const m = layer as SpreadMarker;
+      const icon = m.options.icon?.options as L.DivIconOptions | undefined;
+      const fixed = icon?.className === "border-crossing-marker";
+      if (!fixed && icon?.className !== "tlc-marker") return;
+      // если позицию задал React, это новое исходное место
+      if (!m._placed || !m.getLatLng().equals(m._placed)) m._home = m.getLatLng();
+      const home = map.project(m._home!, map.getZoom());
+      const size = L.point((icon?.iconSize as L.PointTuple) ?? [16, 16]).x;
+      // ромб повёрнут на 45°, поэтому он шире своего квадрата
+      items.push({ m, home, p: home.clone(), r: fixed ? size * 0.7 : size / 2, fixed });
+    });
+
+    for (let step = 0; step < 200; step++) {
+      let moved = false;
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i];
+          const b = items[j];
+          if (a.fixed && b.fixed) continue;
+          let d = b.p.subtract(a.p);
+          let len = Math.hypot(d.x, d.y);
+          const gap = a.r + b.r + 2 - len;
+          if (gap <= 0.1) continue;
+          if (len < 0.01) {
+            const angle = (i * 7 + j) * 2.4;
+            d = L.point(Math.cos(angle), Math.sin(angle));
+            len = 1;
+          }
+          const push = d.multiplyBy(gap / len);
+          if (a.fixed) b.p = b.p.add(push);
+          else if (b.fixed) a.p = a.p.subtract(push);
+          else {
+            a.p = a.p.subtract(push.divideBy(2));
+            b.p = b.p.add(push.divideBy(2));
+          }
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+
+    for (const it of items) {
+      if (it.fixed) continue;
+      const target = it.p.equals(it.home) ? it.m._home! : map.unproject(it.p, map.getZoom());
+      it.m.setLatLng(target);
+      it.m._placed = it.m.getLatLng();
+    }
+  };
+
+  useEffect(() => {
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => run.current());
+    };
+    map.on("zoomend layeradd", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      map.off("zoomend layeradd", schedule);
+    };
+  }, [map]);
+
+  // после каждого рендера React возвращает точки на исходные места
+  useEffect(() => {
+    run.current();
+  });
+
+  return null;
+}
+
 export default function MapClient({ centers }: MapClientProps) {
   const [mapMode, setMapMode] = useState<MapMode>("overview");
   const [selectedTypes, setSelectedTypes] = useState<Set<string>>(
@@ -1846,6 +1929,7 @@ export default function MapClient({ centers }: MapClientProps) {
           visible={showCoverage && mapMode === "overview"}
           hidden={Array.from(hiddenCoverage).sort().join("|")}
         />
+        <SpreadMarkers />
       </MapContainer>
 
       <div
