@@ -1617,10 +1617,18 @@ export default function MapClient({ centers }: MapClientProps) {
                         {center.address}
                       </p>
                     )}
-                    {!center.coordsExact && (
-                      <p className="italic text-muted-foreground/80">
-                        Координаты приблизительные
-                      </p>
+                    {([
+                      ["Оператор", center.operator],
+                      ["Категория", center.category],
+                      ["Ж/д примыкание", center.rail],
+                      ["Субиндекс", center.subindex],
+                    ] as const).map(([label, value]) =>
+                      value ? (
+                        <p key={label}>
+                          <span className="font-medium text-foreground/70">{label}:</span>{" "}
+                          {value}
+                        </p>
+                      ) : null
                     )}
                   </div>
                 </div>
@@ -1698,10 +1706,18 @@ export default function MapClient({ centers }: MapClientProps) {
                         {center.address}
                       </p>
                     )}
-                    {!center.coordsExact && (
-                      <p className="italic text-muted-foreground/80">
-                        Координаты приблизительные
-                      </p>
+                    {([
+                      ["Оператор", center.operator],
+                      ["Категория", center.category],
+                      ["Ж/д примыкание", center.rail],
+                      ["Субиндекс", center.subindex],
+                    ] as const).map(([label, value]) =>
+                      value ? (
+                        <p key={label}>
+                          <span className="font-medium text-foreground/70">{label}:</span>{" "}
+                          {value}
+                        </p>
+                      ) : null
                     )}
                     {center.services && center.services.length > 0 && (
                       <div>
