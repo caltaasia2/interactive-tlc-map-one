@@ -53,7 +53,7 @@ export default function RootLayout({
               </div>
             </Link>
             <Badge className="h-6 rounded-full bg-white/20 text-white text-[11px] font-semibold px-3 backdrop-blur-sm ring-1 ring-white/30 shadow-sm hover:bg-white/25 transition-all duration-300">
-              v3
+              v7
             </Badge>
           </div>
         </header>
