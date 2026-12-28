@@ -22,7 +22,8 @@ function formatNumber(n: number): string {
   return n.toLocaleString("ru-RU");
 }
 
-export default function StatsPanel({ centers }: StatsPanelProps) {
+export default function StatsPanel({ centers: allCenters }: StatsPanelProps) {
+  const centers = allCenters.filter((c) => !c.foreign);
   const [collapsed, setCollapsed] = useState(false);
 
   const total = centers.length;
