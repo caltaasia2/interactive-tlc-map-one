@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -1134,85 +1135,78 @@ function CoverageAnalysisLayer({
   return null;
 }
 
-// Раздвигает точки ТЛЦ, чтобы они не закрывали друг друга и значки переходов.
-// Смещение считается в пикселях и пересчитывается при каждом масштабе.
-type SpreadMarker = L.Marker & { _home?: L.LatLng; _placed?: L.LatLng };
-
-function SpreadMarkers() {
+// Точки стоят на своих местах и расходятся веером только при наведении мыши.
+function HoverSpread() {
   const map = useMap();
-  const run = useRef<() => void>(() => {});
-
-  run.current = () => {
-    const items: { m: SpreadMarker; p: L.Point; home: L.Point; r: number; fixed: boolean }[] = [];
-    map.eachLayer((layer) => {
-      if (!(layer instanceof L.Marker)) return;
-      const m = layer as SpreadMarker;
-      const icon = m.options.icon?.options as L.DivIconOptions | undefined;
-      const fixed = icon?.className === "border-crossing-marker";
-      if (!fixed && icon?.className !== "tlc-marker") return;
-      // если позицию задал React, это новое исходное место
-      if (!m._placed || !m.getLatLng().equals(m._placed)) m._home = m.getLatLng();
-      const home = map.project(m._home!, map.getZoom());
-      const size = L.point((icon?.iconSize as L.PointTuple) ?? [16, 16]).x;
-      // ромб повёрнут на 45°, поэтому он шире своего квадрата
-      items.push({ m, home, p: home.clone(), r: fixed ? size * 0.7 : size / 2, fixed });
-    });
-
-    for (let step = 0; step < 200; step++) {
-      let moved = false;
-      for (let i = 0; i < items.length; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          const a = items[i];
-          const b = items[j];
-          if (a.fixed && b.fixed) continue;
-          let d = b.p.subtract(a.p);
-          let len = Math.hypot(d.x, d.y);
-          const gap = a.r + b.r + 2 - len;
-          if (gap <= 0.1) continue;
-          if (len < 0.01) {
-            const angle = (i * 7 + j) * 2.4;
-            d = L.point(Math.cos(angle), Math.sin(angle));
-            len = 1;
-          }
-          const push = d.multiplyBy(gap / len);
-          if (a.fixed) b.p = b.p.add(push);
-          else if (b.fixed) a.p = a.p.subtract(push);
-          else {
-            a.p = a.p.subtract(push.divideBy(2));
-            b.p = b.p.add(push.divideBy(2));
-          }
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-
-    for (const it of items) {
-      if (it.fixed) continue;
-      const target = it.p.equals(it.home) ? it.m._home! : map.unproject(it.p, map.getZoom());
-      it.m.setLatLng(target);
-      it.m._placed = it.m.getLatLng();
-    }
-  };
+  const restore = useRef<() => void>(() => {});
 
   useEffect(() => {
-    let frame = 0;
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => run.current());
+    type Item = { m: L.Marker; p: L.Point; home: L.LatLng };
+    let open: { items: Item[]; center: L.Point; radius: number } | null = null;
+
+    const collapse = () => {
+      open?.items.forEach((it) => it.m.setLatLng(it.home));
+      open = null;
     };
-    map.on("zoomend layeradd", schedule);
-    schedule();
+    restore.current = collapse;
+
+    const markers = () => {
+      const items: Item[] = [];
+      map.eachLayer((layer) => {
+        if (!(layer instanceof L.Marker)) return;
+        const name = layer.options.icon?.options.className;
+        if (name !== "tlc-marker" && name !== "border-crossing-marker") return;
+        const home = layer.getLatLng();
+        items.push({ m: layer, home, p: map.latLngToContainerPoint(home) });
+      });
+      return items;
+    };
+
+    const onMove = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // пока открыта карточка, ничего не двигаем
+      if (target.closest(".leaflet-popup") || document.querySelector(".tlc-popup")) return;
+      const at = map.mouseEventToContainerPoint(e);
+      if (open) {
+        if (at.distanceTo(open.center) <= open.radius + 30) return;
+        collapse();
+      }
+      if (!target.closest(".tlc-marker, .border-crossing-marker")) return;
+
+      const rest = markers();
+      const group = rest.filter((it) => it.p.distanceTo(at) <= 16);
+      // добавляем всё, что пересекается с уже выбранными точками
+      for (let i = 0; i < group.length; i++) {
+        for (const it of rest) {
+          if (!group.includes(it) && it.p.distanceTo(group[i].p) < 18) group.push(it);
+        }
+      }
+      if (group.length < 2) return;
+
+      const center = group
+        .reduce((sum, it) => sum.add(it.p), L.point(0, 0))
+        .divideBy(group.length);
+      const radius = Math.max(28, (group.length * 30) / (2 * Math.PI));
+      group.forEach((it, i) => {
+        const angle = (2 * Math.PI * i) / group.length - Math.PI / 2;
+        const to = center.add(L.point(Math.cos(angle) * radius, Math.sin(angle) * radius));
+        it.m.setLatLng(map.containerPointToLatLng(to));
+      });
+      open = { items: group, center, radius };
+    };
+
+    const container = map.getContainer();
+    container.addEventListener("mousemove", onMove);
+    map.on("zoomstart dragstart popupclose", collapse);
     return () => {
-      cancelAnimationFrame(frame);
-      map.off("zoomend layeradd", schedule);
+      container.removeEventListener("mousemove", onMove);
+      map.off("zoomstart dragstart popupclose", collapse);
+      collapse();
     };
   }, [map]);
 
-  // после каждого рендера React возвращает точки на исходные места
-  useEffect(() => {
-    run.current();
-  });
+  // перед сменой фильтров или режима возвращаем точки на место
+  useLayoutEffect(() => () => restore.current());
 
   return null;
 }
@@ -1929,7 +1923,7 @@ export default function MapClient({ centers }: MapClientProps) {
           visible={showCoverage && mapMode === "overview"}
           hidden={Array.from(hiddenCoverage).sort().join("|")}
         />
-        <SpreadMarkers />
+        <HoverSpread />
       </MapContainer>
 
       <div
